@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KBC & Feud AI Live</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg: #080b14;
+      --glass: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.12);
+      --cyan: #00f3ff;
+      --gold: #ffd700;
+      --red: #ff2a5f;
+      --green: #00e676;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; background: radial-gradient(circle at top, #131b31, var(--bg));
+      color: #fff; display: flex; justify-content: center; align-items: center; padding: 16px;
+    }
+    .card {
+      width: 100%; max-width: 680px; background: var(--glass); backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 20px; padding: 24px;
+      box-shadow: 0 0 40px rgba(0, 243, 255, 0.08);
+    }
+    h1, h2, h3 { margin-top: 0; }
+    .neon-title { text-align: center; color: var(--cyan); text-shadow: 0 0 12px rgba(0,243,255,0.6); }
+    input, textarea, select {
+      width: 100%; padding: 11px; margin: 6px 0 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.45); color: #fff; font-size: 15px;
+    }
+    button {
+      cursor: pointer; border: none; border-radius: 12px; padding: 13px 18px;
+      font-size: 15px; font-weight: 700; transition: 0.15s;
+    }
+    .btn-cyan { background: var(--cyan); color: #000; width: 100%; }
+    .btn-gold { background: var(--gold); color: #000; width: 100%; }
+    .btn-purple { background: linear-gradient(135deg, #a855f7, #00f3ff); color: #000; width: 100%; }
+    .hidden { display: none !important; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .section-box {
+      background: rgba(0,0,0,0.3); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; margin-bottom: 16px;
+    }
+
+    /* MASSIVE MOBILE BUZZER */
+    #buzzer-btn {
+      width: 190px; height: 190px; border-radius: 50%; margin: 20px auto; display: flex;
+      align-items: center; justify-content: center; font-size: 26px; letter-spacing: 2px;
+      background: radial-gradient(circle, #ff4b72, var(--red)); color: white;
+      box-shadow: 0 0 35px rgba(255, 42, 95, 0.7), inset 0 -8px 15px rgba(0,0,0,0.4);
+      user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    #buzzer-btn:active:not(:disabled) { transform: scale(0.93); }
+    #buzzer-btn:disabled { background: #222838; color: #5c6784; box-shadow: none; cursor: not-allowed; }
+
+    /* CLICKABLE PLAYER OPTION BUTTONS */
+    .opt-btn {
+      background: rgba(255,255,255,0.07); border: 1px solid var(--border); color: #fff;
+      text-align: left; padding: 14px; border-radius: 12px; font-size: 15px;
+    }
+    .opt-btn.active-choice {
+      border-color: var(--gold); background: rgba(255, 215, 0, 0.15);
+      box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+    }
+    .opt-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .vote-pill {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(0, 243, 255, 0.1); border: 1px solid var(--cyan);
+      color: #fff; padding: 12px 16px; border-radius: 10px; margin-bottom: 8px; width: 100%;
+    }
+    .badge {
+      display: inline-block; padding: 6px 14px; border-radius: 99px;
+      background: rgba(0, 243, 255, 0.15); border: 1px solid var(--cyan); color: var(--cyan);
+      font-weight: bold; letter-spacing: 1px;
+    }
+    .banner {
+      background: rgba(255, 215, 0, 0.15); border: 2px solid var(--gold);
+      border-radius: 14px; padding: 14px; text-align: center; margin: 14px 0;
+    }
+    .player-row {
+      display: flex; justify-content: space-between; padding: 10px 14px;
+      background: rgba(255,255,255,0.04); border-radius: 10px; margin-bottom: 8px;
+    }
+    .q-box {
+      background: rgba(0,0,0,0.45); border-left: 4px solid var(--gold);
+      padding: 14px; border-radius: 8px; margin: 12px 0; font-size: 17px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. LANDING SCREEN -->
+  <div id="screen-home" class="card">
+    <h1 class="neon-title">⚡ KBC & FEUD AI LIVE</h1>
+    <p style="text-align:center; opacity:0.8;">Vote topics, generate AI questions, and race to buzz & tap!</p>
+    <button class="btn-gold" onclick="createRoom()">🎙️ Host New Game</button>
+    <hr style="border-color: var(--border); margin: 22px 0;">
+    <h3>Join as Player</h3>
+    <input id="input-name" placeholder="Your Name" maxlength="15" />
+    <input id="input-code" placeholder="4-Digit Room Code" type="number" />
+    <button class="btn-cyan" onclick="joinRoom()">🎮 Join Room</button>
+  </div>
+
+  <!-- 2. HOST DASHBOARD -->
+  <div id="screen-host" class="card hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h2 style="margin:0;">🎙️ Host Panel</h2>
+      <span class="badge">ROOM: <span id="host-room-code"></span></span>
+    </div>
+
+    <!-- Live Status Alert Banner -->
+    <div id="host-alert-box" class="banner hidden">
+      <strong id="host-alert-text" style="color:var(--gold); font-size:17px;"></strong>
+    </div>
+
+    <!-- STEP A: TOPIC DOMAIN VOTING -->
+    <div class="section-box">
+      <h3 style="color:var(--cyan); margin-bottom:8px;">1. Subject / Topic Voting</h3>
+      <input id="topics-input" value="Bollywood & Cinema, Cricket & Sports, Science & Tech, Indian Mythology" placeholder="Comma-separated topics..." />
+      <div class="grid-2">
+        <button class="btn-cyan" onclick="sendTopics()">🗳️ Send Topics to Vote</button>
+        <button class="btn-gold" onclick="lockTopic()">🔒 Lock Winning Topic</button>
+      </div>
+      <div id="host-vote-tally" style="margin-top:12px;"></div>
+      <p id="host-selected-topic" style="color:var(--green); font-weight:bold; margin:8px 0 0;"></p>
+    </div>
+
+    <!-- STEP B: AI QUESTION GENERATOR & RELEASE -->
+    <div class="section-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 style="color:var(--cyan); margin:0;">2. Question & 4 Options</h3>
+        <button class="btn-purple" style="width:auto; padding:8px 14px;" onclick="generateAIQuestion()">✨ Generate AI Question</button>
+      </div>
+
+      <textarea id="q-text" rows="2" placeholder="Click 'Generate AI Question' or type your own..."></textarea>
+      <div class="grid-2">
+        <input id="opt-0" placeholder="Option A" />
+        <input id="opt-1" placeholder="Option B" />
+        <input id="opt-2" placeholder="Option C" />
+        <input id="opt-3" placeholder="Option D" />
+      </div>
+      <label style="font-size:13px; opacity:0.85;">Correct Answer (Auto-selected by AI, editable):</label>
+      <select id="correct-idx">
+        <option value="0">Option A</option>
+        <option value="1">Option B</option>
+        <option value="2">Option C</option>
+        <option value="3">Option D</option>
+      </select>
+
+      <div class="grid-2">
+        <button class="btn-cyan" onclick="pushQuestion()">🚀 Release & Unlock Buzzer</button>
+        <button class="btn-gold" onclick="unlockBuzzer()">🔓 Manual Reopen Buzzer</button>
+      </div>
+    </div>
+
+    <h3>🏆 Live Leaderboard</h3>
+    <div id="host-leaderboard"></div>
+  </div>
+
+  <!-- 3. PLAYER SCREEN -->
+  <div id="screen-player" class="card hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h3 id="player-display-name" style="margin:0;">Player</h3>
+      <span class="badge">ROOM: <span id="player-room-code"></span></span>
+    </div>
+
+    <!-- Topic Voting Box (Shown during voting phase) -->
+    <div id="player-vote-box" class="section-box hidden" style="margin-top:14px;">
+      <h3 style="color:var(--cyan);">🗳️ Vote for Next Topic!</h3>
+      <div id="player-topic-buttons"></div>
+    </div>
+
+    <div id="player-topic-badge" style="margin-top:10px; color:var(--gold); font-weight:bold;"></div>
+
+    <!-- Active Question & 4 Tappable Options -->
+    <div id="player-q-box" class="q-box">Waiting for host to start topic vote or send a question...</div>
+    <div id="player-options" class="grid-2"></div>
+
+    <!-- Status Banner -->
+    <div id="player-banner" class="banner hidden">
+      <strong id="player-banner-text" style="color:var(--gold); font-size:16px;"></strong>
+    </div>
+
+    <!-- Center Buzzer -->
+    <button id="buzzer-btn" disabled onclick="pressBuzz()">LOCKED</button>
+
+    <h3>🏆 Scores</h3>
+    <div id="player-leaderboard"></div>
+  </div>
+
+  <script>
+    const socket = io();
+    let currentRoom = '';
+    let mySocketId = '';
+    let currentTopics = [];
+
+    socket.on('connect', () => { mySocketId = socket.id; });
+
+    // Web Audio Sound Synthesizer
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, type, duration) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function createRoom() {
+      audioCtx.resume();
+      socket.emit('create_room');
+    }
+
+    function joinRoom() {
+      audioCtx.resume();
+      const playerName = document.getElementById('input-name').value;
+      const roomCode = document.getElementById('input-code').value.trim();
+      if (!playerName || !roomCode) return alert('Enter both your name and room code!');
+      socket.emit('join_room', { roomCode, playerName });
+    }
+
+    socket.on('error_msg', (msg) => alert(msg));
+
+    socket.on('room_created', ({ roomCode }) => {
+      currentRoom = roomCode;
+      document.getElementById('host-room-code').innerText = roomCode;
+      document.getElementById('screen-home').classList.add('hidden');
+      document.getElementById('screen-host').classList.remove('hidden');
+    });
+
+    socket.on('joined_success', ({ roomCode, playerName, buzzerLocked, topics, winningTopic, currentQuestion }) => {
+      currentRoom = roomCode;
+      document.getElementById('player-room-code').innerText = roomCode;
+      document.getElementById('player-display-name').innerText = playerName;
+      document.getElementById('screen-home').classList.add('hidden');
+      document.getElementById('screen-player').classList.remove('hidden');
+      setBuzzerState(!buzzerLocked);
+      if (topics && topics.length && !winningTopic) renderTopicVoting(topics);
+      if (winningTopic) document.getElementById('player-topic-badge').innerText = `📚 Topic: ${winningTopic}`;
+      if (currentQuestion) renderQuestion(currentQuestion, false);
+    });
+
+    /* --- TOPIC VOTING LOGIC --- */
+    function sendTopics() {
+      const raw = document.getElementById('topics-input').value;
+      const topics = raw.split(',').map(t => t.trim()).filter(Boolean);
+      if (topics.length < 2) return alert('Enter at least 2 topics separated by commas.');
+      currentTopics = topics;
+      document.getElementById('host-selected-topic').innerText = '';
+      socket.emit('send_topics', { roomCode: currentRoom, topics });
+    }
+
+    function lockTopic() {
+      socket.emit('lock_topic', { roomCode: currentRoom });
+    }
+
+    function renderTopicVoting(topics) {
+      currentTopics = topics;
+      const box = document.getElementById('player-vote-box');
+      const btns = document.getElementById('player-topic-buttons');
+      box.classList.remove('hidden');
+      btns.innerHTML = topics.map((t, idx) =>
+        `<button class="vote-pill" onclick="castVote(${idx})"><span>${t}</span><span>Tap to Vote</span></button>`
+      ).join('');
+    }
+
+    function castVote(topicIndex) {
+      playTone(440, 'sine', 0.15);
+      socket.emit('cast_vote', { roomCode: currentRoom, topicIndex });
+      const buttons = document.querySelectorAll('#player-topic-buttons .vote-pill');
+      buttons.forEach((b, i) => {
+        b.style.borderColor = i === topicIndex ? 'var(--gold)' : 'var(--cyan)';
+        b.lastElementChild.innerText = i === topicIndex ? '✅ Voted' : 'Tap to Vote';
+      });
+    }
+
+    socket.on('topics_opened', ({ topics }) => {
+      renderTopicVoting(topics);
+      document.getElementById('host-vote-tally').innerHTML = topics.map(t => `<div>${t}: <b>0 votes</b></div>`).join('');
+    });
+
+    socket.on('vote_update', ({ counts }) => {
+      document.getElementById('host-vote-tally').innerHTML = currentTopics.map((t, idx) =>
+        `<div style="margin:4px 0;">${t}: <strong style="color:var(--cyan)">${counts[idx]} vote(s)</strong></div>`
+      ).join('');
+    });
+
+    socket.on('topic_selected', ({ winningTopic }) => {
+      playTone(600, 'triangle', 0.3);
+      document.getElementById('host-selected-topic').innerText = `✅ Majority Topic Selected: ${winningTopic}`;
+      document.getElementById('player-vote-box').classList.add('hidden');
+      document.getElementById('player-topic-badge').innerText = `📚 Active Topic: ${winningTopic}`;
+    });
+
+    /* --- AI QUESTION GENERATION & RELEASE --- */
+    function generateAIQuestion() {
+      document.getElementById('q-text').value = '✨ Generating AI question...';
+      socket.emit('generate_ai_question', { roomCode: currentRoom });
+    }
+
+    socket.on('ai_question_ready', (data) => {
+      document.getElementById('q-text').value = data.question;
+      data.options.forEach((opt, i) => {
+        document.getElementById(`opt-${i}`).value = opt;
+      });
+      document.getElementById('correct-idx').value = data.correctIndex;
+    });
+
+    function pushQuestion() {
+  const question = document.getElementById('q-text').value.trim();
+  const options = [0, 1, 2, 3].map(i => document.getElementById(`opt-${i}`).value.trim());
+  const correctIndex = document.getElementById('correct-idx').value;
+
+  if (!question || options.some(o => !o)) {
+    return alert('Please fill in the question and all 4 options A, B, C, D!');
+  }
+
+  // Show visual confirmation on Host screen
+  document.getElementById('host-alert-text').innerText = '📡 Question is LIVE! Buzzers are UNLOCKED for players.';
+  document.getElementById('host-alert-box').classList.remove('hidden');
+
+  socket.emit('push_question', { roomCode: currentRoom, question, options, correctIndex });
+}
+
+    function unlockBuzzer() {
+      document.getElementById('host-alert-box').classList.add('hidden');
+      socket.emit('unlock_buzzer', { roomCode: currentRoom });
+    }
+
+    /* --- BUZZER & OPTION TAPPING --- */
+    function pressBuzz() {
+      if (navigator.vibrate) navigator.vibrate(120);
+      socket.emit('press_buzz', { roomCode: currentRoom });
+    }
+
+    function submitOption(chosenIndex) {
+      socket.emit('submit_option', { roomCode: currentRoom, chosenIndex });
+    }
+
+    function setBuzzerState(unlocked) {
+      const btn = document.getElementById('buzzer-btn');
+      btn.disabled = !unlocked;
+      btn.innerText = unlocked ? 'BUZZ!' : 'LOCKED';
+    }
+
+    function renderQuestion(q, canTapOptions) {
+      document.getElementById('player-q-box').innerText = q.question;
+      const optDiv = document.getElementById('player-options');
+      const labels = ['A', 'B', 'C', 'D'];
+      optDiv.innerHTML = q.options.map((opt, idx) => `
+        <button class="opt-btn ${canTapOptions ? 'active-choice' : ''}"
+                ${canTapOptions ? '' : 'disabled'}
+                onclick="submitOption(${idx})">
+          <b>${labels[idx]}:</b> ${opt}
+        </button>
+      `).join('');
+    }
+
+    socket.on('new_question', (data) => {
+      playTone(520, 'sine', 0.25);
+      document.getElementById('player-banner').classList.add('hidden');
+      renderQuestion(data, false); // Options visible, disabled until someone wins buzzer
+      setBuzzerState(true);
+    });
+
+    socket.on('buzzer_unlocked', () => {
+      playTone(520, 'sine', 0.2);
+      document.getElementById('player-banner').classList.add('hidden');
+      document.querySelectorAll('.opt-btn').forEach(b => {
+        b.disabled = true;
+        b.classList.remove('active-choice');
+      });
+      setBuzzerState(true);
+    });
+
+    socket.on('buzz_winner', (winner) => {
+      playTone(880, 'square', 0.35);
+      setBuzzerState(false);
+
+      const isMe = winner.id === mySocketId;
+
+      // Host Alert
+      document.getElementById('host-alert-text').innerText =
+        `🚨 ${winner.name} buzzed first (${winner.reactionTime}s)! Waiting for them to tap A/B/C/D...`;
+      document.getElementById('host-alert-box').classList.remove('hidden');
+
+      // Player Alert
+      const banner = document.getElementById('player-banner');
+      const bannerText = document.getElementById('player-banner-text');
+      banner.classList.remove('hidden');
+
+      if (isMe) {
+        bannerText.innerText = `⚡ YOU BUZZED FIRST! Tap A, B, C, or D now!`;
+        document.querySelectorAll('.opt-btn').forEach(b => {
+          b.disabled = false;
+          b.classList.add('active-choice');
+        });
+      } else {
+        bannerText.innerText = `⚡ ${winner.name} buzzed first! Waiting for their choice...`;
+      }
+    });
+
+    socket.on('option_evaluated', ({ playerName, chosenLabel, isCorrect, buzzerLocked }) => {
+      playTone(isCorrect ? 660 : 180, isCorrect ? 'triangle' : 'sawtooth', 0.45);
+
+      // Disable all option buttons immediately after evaluation
+      document.querySelectorAll('.opt-btn').forEach(b => {
+        b.disabled = true;
+        b.classList.remove('active-choice');
+      });
+
+      const resultMsg = isCorrect
+        ? `✅ ${playerName} chose [${chosenLabel}] — CORRECT (+100 pts)!`
+        : `❌ ${playerName} chose [${chosenLabel}] — WRONG (-50 pts)! Buzzer reopened!`;
+
+      // Update Host Banner
+      document.getElementById('host-alert-text').innerText = resultMsg;
+      document.getElementById('host-alert-box').classList.remove('hidden');
+
+      // Update Player Banner & Buzzer State
+      document.getElementById('player-banner-text').innerText = resultMsg;
+      document.getElementById('player-banner').classList.remove('hidden');
+      setBuzzerState(!buzzerLocked);
+    });
+
+    socket.on('update_players', (players) => {
+      players.sort((a, b) => b.score - a.score);
+      const html = players.map((p, idx) =>
+        `<div class="player-row"><span>#${idx + 1} ${p.name}</span><strong style="color:var(--cyan)">${p.score} pts</strong></div>`
+      ).join('') || '<p style="opacity:0.6;">No players joined yet.</p>';
+
+      document.getElementById('host-leaderboard').innerHTML = html;
+      document.getElementById('player-leaderboard').innerHTML = html;
+    });
+  </script>
+</body>
+</html>
