@@ -364,12 +364,41 @@
       `).join('');
     }
 
-    socket.on('new_question', (data) => {
-      playTone(520, 'sine', 0.25);
-      document.getElementById('player-banner').classList.add('hidden');
-      renderQuestion(data, false); // Options visible, disabled until someone wins buzzer
-      setBuzzerState(true);
-    });
+    let countdownInterval = null;
+
+  socket.on('new_question', ({ question, options, buzzerLocked, countdownMs }) => {
+    // Display the question & options on screen immediately
+    document.getElementById('player-question').textContent = question;
+    renderOptions(options, false); // Keep A/B/C/D unclickable until someone buzzes
+
+    const buzzBtn = document.getElementById('buzz-btn');
+    if (countdownInterval) clearInterval(countdownInterval);
+
+    if (buzzerLocked && countdownMs) {
+      buzzBtn.disabled = true;
+      buzzBtn.style.opacity = '0.6';
+      let remaining = Math.ceil(countdownMs / 1000);
+      buzzBtn.textContent = `⏳ READ QUESTION (${remaining}s)...`;
+
+      countdownInterval = setInterval(() => {
+        remaining -= 1;
+        if (remaining > 0) {
+          buzzBtn.textContent = `⏳ READ QUESTION (${remaining}s)...`;
+        } else {
+          clearInterval(countdownInterval);
+        }
+      }, 1000);
+    }
+  });
+
+  socket.on('buzzer_unlocked', () => {
+    if (countdownInterval) clearInterval(countdownInterval);
+    const buzzBtn = document.getElementById('buzz-btn');
+    buzzBtn.disabled = false;
+    buzzBtn.style.opacity = '1';
+    buzzBtn.textContent = '🔴 BUZZ NOW!';
+    if (navigator.vibrate) navigator.vibrate(80); // Short pulse to signal buzzer is live
+  });
 
     socket.on('buzzer_unlocked', () => {
       playTone(520, 'sine', 0.2);

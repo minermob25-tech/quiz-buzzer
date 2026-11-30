@@ -173,21 +173,37 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 7. HOST RELEASES SELECTED QUESTION & UNLOCKS BUZZER
+  // 7. HOST RELEASES QUESTION -> 3.5s READING COUNTDOWN -> AUTO-UNLOCKS BUZZER
   socket.on('push_question', ({ roomCode, question, options, correctIndex }) => {
     const room = rooms.get(roomCode);
     if (!room || room.hostId !== socket.id) return;
 
-    room.buzzerLocked = false;
+    // Clear any leftover timer from a previous round
+    if (room.unlockTimer) clearTimeout(room.unlockTimer);
+
+    room.buzzerLocked = true;
     room.currentWinnerId = null;
-    room.questionTimestamp = Date.now();
     room.currentQuestion = { question, options, correctIndex: Number(correctIndex) };
 
+    const delayMs = 3500; // 3.5 seconds reading time
+
+    // Step A: Broadcast question immediately with buzzer STILL LOCKED
     io.to(roomCode).emit('new_question', {
       question,
       options,
-      buzzerLocked: false
+      buzzerLocked: true,
+      countdownMs: delayMs
     });
+
+    // Step B: Automatically unlock the buzzer after 3.5 seconds
+    room.unlockTimer = setTimeout(() => {
+      const currentRoom = rooms.get(roomCode);
+      if (!currentRoom) return;
+
+      currentRoom.buzzerLocked = false;
+      currentRoom.questionTimestamp = Date.now(); // Reaction timer starts right when it unlocks!
+      io.to(roomCode).emit('buzzer_unlocked');
+    }, delayMs);
   });
 
   // 8. PLAYER PRESSES THE BUZZER
