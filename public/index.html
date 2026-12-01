@@ -364,48 +364,66 @@
       `).join('');
     }
 
-    let countdownInterval = null;
+let countdownInterval = null;
 
-  socket.on('new_question', ({ question, options, buzzerLocked, countdownMs }) => {
-    // Display the question & options on screen immediately
-    document.getElementById('player-question').textContent = question;
-    renderOptions(options, false); // Keep A/B/C/D unclickable until someone buzzes
+    socket.on('new_question', ({ question, options, buzzerLocked, countdownMs }) => {
+      // 1. Update question text (checks both common IDs in your player view)
+      const qEl = document.getElementById('player-question') || document.getElementById('question-display');
+      if (qEl) qEl.textContent = question;
 
-    const buzzBtn = document.getElementById('buzz-btn');
-    if (countdownInterval) clearInterval(countdownInterval);
+      // 2. Reset any previous round banners/alerts
+      const banner = document.getElementById('player-banner');
+      if (banner) banner.classList.add('hidden');
+      const hostAlert = document.getElementById('host-alert-box');
+      if (hostAlert) hostAlert.classList.add('hidden');
 
-    if (buzzerLocked && countdownMs) {
-      buzzBtn.disabled = true;
-      buzzBtn.style.opacity = '0.6';
-      let remaining = Math.ceil(countdownMs / 1000);
-      buzzBtn.textContent = `⏳ READ QUESTION (${remaining}s)...`;
-
-      countdownInterval = setInterval(() => {
-        remaining -= 1;
-        if (remaining > 0) {
-          buzzBtn.textContent = `⏳ READ QUESTION (${remaining}s)...`;
-        } else {
-          clearInterval(countdownInterval);
+      // 3. Populate the 4 A/B/C/D option buttons (kept locked until a player buzzes)
+      const labels = ['A', 'B', 'C', 'D'];
+      options.forEach((optText, idx) => {
+        const btn = document.getElementById(`opt-btn-${idx}`) || document.querySelectorAll('.option-btn')[idx];
+        if (btn) {
+          btn.textContent = `${labels[idx]}: ${optText}`;
+          btn.disabled = true;
+          btn.classList.remove('correct', 'wrong', 'selected');
         }
-      }, 1000);
-    }
-  });
+      });
 
-  socket.on('buzzer_unlocked', () => {
-    if (countdownInterval) clearInterval(countdownInterval);
-    const buzzBtn = document.getElementById('buzz-btn');
-    buzzBtn.disabled = false;
-    buzzBtn.style.opacity = '1';
-    buzzBtn.textContent = '🔴 BUZZ NOW!';
-    if (navigator.vibrate) navigator.vibrate(80); // Short pulse to signal buzzer is live
-  });
+      // 4. Keep buzzer locked during the 3.5s reading countdown
+      if (typeof setBuzzerState === 'function') setBuzzerState(!buzzerLocked);
 
+      const buzzBtn = document.getElementById('buzz-btn');
+      if (countdownInterval) clearInterval(countdownInterval);
 
-    socket.on('buzz_winner', (winner) => {
-      playTone(880, 'square', 0.35);
-      setBuzzerState(false);
+      if (buzzBtn && buzzerLocked && countdownMs) {
+        buzzBtn.disabled = true;
+        buzzBtn.style.opacity = '0.6';
+        let remaining = Math.ceil(countdownMs / 1000);
+        buzzBtn.textContent = `⏳ READ QUESTION (${remaining}s)...`;
 
-      const isMe = winner.id === mySocketId;
+        countdownInterval = setInterval(() => {
+          remaining -= 1;
+          if (remaining > 0) {
+            buzzBtn.textContent = `⏳ READ QUESTION (${remaining}s)...`;
+          } else {
+            clearInterval(countdownInterval);
+          }
+        }, 1000);
+      }
+    });
+
+    socket.on('buzzer_unlocked', () => {
+      if (countdownInterval) clearInterval(countdownInterval);
+      if (typeof setBuzzerState === 'function') setBuzzerState(true);
+
+      const buzzBtn = document.getElementById('buzz-btn');
+      if (buzzBtn) {
+        buzzBtn.disabled = false;
+        buzzBtn.style.opacity = '1';
+        buzzBtn.textContent = '🔴 BUZZ NOW!';
+      }
+      if (typeof playTone === 'function') playTone(520, 'sine', 0.15);
+      if (navigator.vibrate) navigator.vibrate(80);
+    });
 
       // Host Alert
       document.getElementById('host-alert-text').innerText =
