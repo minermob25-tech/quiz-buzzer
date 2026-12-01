@@ -400,15 +400,6 @@
     if (navigator.vibrate) navigator.vibrate(80); // Short pulse to signal buzzer is live
   });
 
-    socket.on('buzzer_unlocked', () => {
-      playTone(520, 'sine', 0.2);
-      document.getElementById('player-banner').classList.add('hidden');
-      document.querySelectorAll('.opt-btn').forEach(b => {
-        b.disabled = true;
-        b.classList.remove('active-choice');
-      });
-      setBuzzerState(true);
-    });
 
     socket.on('buzz_winner', (winner) => {
       playTone(880, 'square', 0.35);
