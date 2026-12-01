@@ -425,6 +425,7 @@ let countdownInterval = null;
       if (navigator.vibrate) navigator.vibrate(80);
     });
 
+    socket.on('buzzer_winner', ({ winner, isMe }) => {
       // Host Alert
       document.getElementById('host-alert-text').innerText =
         `🚨 ${winner.name} buzzed first (${winner.reactionTime}s)! Waiting for them to tap A/B/C/D...`;
